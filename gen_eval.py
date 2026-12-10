@@ -10,10 +10,11 @@ Writes two zstd Parquet files (Polars' default codec) with identical schemas:
 Deterministic: fixed seed -> reproducible, so usr can reshoot. No customer data, neutral model names, no cost column.
 
 Columns (see brief.md):
-  ts         int64 epoch ms        sample time, spanning ~10 nightly runs   time bucket
-                                   (stored as epoch-ms integer, not a Parquet timestamp logical type: the reader
-                                    surfaces a Parquet timestamp as a string, which `summarize`'s everyMs bucket
-                                    can't bucket; epoch-ms int types as a number and buckets with no setup.)
+  ts         timestamp(ms, UTC)    sample time, spanning ~10 nightly runs   time bucket
+                                   (a native Parquet TIMESTAMP logical type: nvk-inspect maps it to kind:timestamp,
+                                    so `summarize`'s everyMs day-bucket works with nothing configured. Before
+                                    foobicle-data 0.1.165 it surfaced as a string (gap 435) and epoch-ms int was
+                                    the workaround; the reader is fixed now, so the column is a real timestamp.)
   model      string                model-a / model-b / model-c (neutral)    group-by
   task       string                summarization/qa/code/extraction/classification
   score      float64               quality 0..1                              metric
@@ -72,9 +73,10 @@ def generate(rows: int, runs: int, seed: int, anchor_ms: int | None = None) -> p
 
     return pl.DataFrame(
         {
-            # epoch milliseconds as a plain int64, so nvk-inspect types it as a number and summarize's
-            # everyMs day-bucket works with nothing configured (a Parquet timestamp logical type surfaces as string).
-            "ts": pl.Series(ts.astype(np.int64), dtype=pl.Int64),
+            # native Parquet TIMESTAMP(ms, UTC) — a real timestamp column. nvk-inspect (foobicle-data >= 0.1.165)
+            # maps the timestamp logical type to kind:timestamp, so summarize's everyMs day-bucket works with
+            # nothing configured. (Before 0.1.165 it surfaced as a string, gap 435; epoch-ms int was the workaround.)
+            "ts": pl.Series(ts.astype(np.int64), dtype=pl.Int64).cast(pl.Datetime("ms", "UTC")),
             "model": model_names,
             "task": task_names,
             "score": score.astype(np.float64),
