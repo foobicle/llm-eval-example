@@ -23,7 +23,7 @@ Columns (see brief.md):
 
 Usage:  gen_eval.py <out.parquet> <rows> [--runs N] [--seed S]
 """
-import argparse, sys
+import argparse, sys, time
 import numpy as np
 import polars as pl
 
@@ -38,11 +38,16 @@ PASS_THRESHOLD = 0.70
 DAY_MS = 86_400_000
 
 
-def generate(rows: int, runs: int, seed: int) -> pl.DataFrame:
+def generate(rows: int, runs: int, seed: int, anchor_ms: int | None = None) -> pl.DataFrame:
     rng = np.random.default_rng(seed)
     # ~10 nightly runs, one per day at ~02:00 UTC; samples cluster in a short window after each run starts.
-    base = 1_765_000_000_000  # fixed epoch ms anchor (2025-12, arbitrary but pinned)
-    run_starts = base + np.arange(runs) * DAY_MS
+    # Anchor relative to now by default so the frames always show recent days: the newest run is yesterday
+    # 02:00 UTC (fully in the past), going back `runs` days. Pass --anchor-ms to pin it for an exact reshoot.
+    if anchor_ms is None:
+        now = int(time.time() * 1000)
+        newest = (now // DAY_MS - 1) * DAY_MS + 2 * 3600 * 1000  # yesterday 02:00 UTC
+        anchor_ms = newest - (runs - 1) * DAY_MS
+    run_starts = anchor_ms + np.arange(runs) * DAY_MS
     run_idx = rng.integers(0, runs, size=rows)
     # a sample lands within ~90 min of its run start
     ts = run_starts[run_idx] + rng.integers(0, 90 * 60 * 1000, size=rows)
@@ -86,8 +91,10 @@ def main() -> int:
     ap.add_argument("rows", type=int)
     ap.add_argument("--runs", type=int, default=10)
     ap.add_argument("--seed", type=int, default=70)
+    ap.add_argument("--anchor-ms", type=int, default=None,
+                    help="epoch-ms of the first nightly run; default anchors relative to now (recent days)")
     a = ap.parse_args()
-    df = generate(a.rows, a.runs, a.seed)
+    df = generate(a.rows, a.runs, a.seed, a.anchor_ms)
     # zstd is Polars' default; state it explicitly so the realistic codec is what the reader must handle.
     df.write_parquet(a.out, compression="zstd")
     print(f"wrote {a.out}: {df.height} rows, {len(df.columns)} cols, schema={dict(df.schema)}")
