@@ -10,7 +10,10 @@ Writes two zstd Parquet files (Polars' default codec) with identical schemas:
 Deterministic: fixed seed -> reproducible, so usr can reshoot. No customer data, neutral model names, no cost column.
 
 Columns (see brief.md):
-  ts         timestamp (epoch ms)  sample time, spanning ~10 nightly runs   time bucket
+  ts         int64 epoch ms        sample time, spanning ~10 nightly runs   time bucket
+                                   (stored as epoch-ms integer, not a Parquet timestamp logical type: the reader
+                                    surfaces a Parquet timestamp as a string, which `summarize`'s everyMs bucket
+                                    can't bucket; epoch-ms int types as a number and buckets with no setup.)
   model      string                model-a / model-b / model-c (neutral)    group-by
   task       string                summarization/qa/code/extraction/classification
   score      float64               quality 0..1                              metric
@@ -64,7 +67,9 @@ def generate(rows: int, runs: int, seed: int) -> pl.DataFrame:
 
     return pl.DataFrame(
         {
-            "ts": pl.Series(ts, dtype=pl.Datetime(time_unit="ms")),
+            # epoch milliseconds as a plain int64, so nvk-inspect types it as a number and summarize's
+            # everyMs day-bucket works with nothing configured (a Parquet timestamp logical type surfaces as string).
+            "ts": pl.Series(ts.astype(np.int64), dtype=pl.Int64),
             "model": model_names,
             "task": task_names,
             "score": score.astype(np.float64),

@@ -8,7 +8,7 @@ reproducible) and writes two zstd-compressed Parquet files to `.foobicle/`:
 
 | file | rows | role |
 |---|---|---|
-| `eval_results.parquet` | 250,000 | the full nightly result set, read whole |
+| `eval_results.parquet` | 150,000 | the full nightly result set, read whole |
 | `eval_results_full.parquet` | 2,000,000 | a larger run, to show exact column stats at scale |
 
 Columns: `ts` (timestamp), `model` (`model-a/b/c`, neutral placeholders), `task`
@@ -21,6 +21,6 @@ This is **example data** — not a real benchmark, not real model names, no accu
 
 ```
 pip install -r requirements.txt
-python gen_eval.py .foobicle/eval_results.parquet 250000
+python gen_eval.py .foobicle/eval_results.parquet 150000
 python gen_eval.py .foobicle/eval_results_full.parquet 2000000
 ```
